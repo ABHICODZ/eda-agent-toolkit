@@ -1,0 +1,9 @@
+{
+  "name": "rtl-lint-guard",
+  "displayName": "RTL Lint Guard",
+  "version": "0.1.0",
+  "description": "Checks AI-written Verilog/SystemVerilog against common RTL coding rules and feeds violations back to the agent automatically.",
+  "author": { "name": "Kotha Komal Sai Reddy" },
+  "license": "MIT",
+  "keywords": ["verilog", "systemverilog", "rtl", "lint", "hardware", "hook"]
+}
