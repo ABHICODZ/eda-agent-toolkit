@@ -52,19 +52,22 @@ def to_ollama_messages(messages):
 
 
 def parse_ollama_response(data):
-    """Convert an /api/chat JSON payload into the agent's response dict."""
-    msg = data.get("message", {})
-    calls = msg.get("tool_calls") or []
-    if calls:
-        fn = calls[0]["function"]
+    """Convert an /api/chat JSON payload into the agent's response dict. Tolerates malformed payloads."""
+    msg = data.get("message") if isinstance(data, dict) else None
+    msg = msg if isinstance(msg, dict) else {}
+    calls = msg.get("tool_calls")
+    if isinstance(calls, list) and calls:
+        first = calls[0] if isinstance(calls[0], dict) else {}
+        fn = first.get("function") if isinstance(first.get("function"), dict) else {}
         args = fn.get("arguments")
         if isinstance(args, str):  # some servers return a JSON string
             try:
                 args = json.loads(args)
-            except json.JSONDecodeError:
+            except ValueError:
                 pass  # leave as str; the agent will reject it with a clear error
         return {"type": "tool_call", "name": fn.get("name"), "arguments": args}
-    return {"type": "final", "content": msg.get("content", "")}
+    content = msg.get("content")
+    return {"type": "final", "content": content if isinstance(content, str) else ""}
 
 
 class OllamaModel:

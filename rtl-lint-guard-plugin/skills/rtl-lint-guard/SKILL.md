@@ -22,7 +22,7 @@ Any time you create or modify a `.v`, `.sv`, `.vh` or `.svh` file, and before yo
    ```
    Exit code 0 = no errors (warnings may remain). Exit code 1 = errors remain.
 3. If there are errors, fix them and re-run. Never report the file as finished while errors remain.
-   `--fix` applies the safe mechanical fixes (`SEQ_BLOCKING`, `COMB_NONBLOCKING`, `SENS_LIST`):
+   `--fix` applies the safe mechanical fixes (`SEQ_BLOCKING`, `COMB_NONBLOCKING`, `SENS_LIST`; compound operators such as `+=` or `<<=` are flagged but left for you):
    ```bash
    python3 <skill-dir>/scripts/check.py path/to/file.v --fix
    ```
@@ -42,6 +42,18 @@ Any time you create or modify a `.v`, `.sv`, `.vh` or `.svh` file, and before yo
 | `SENS_LIST` | warning | explicit sensitivity list on combinational logic; use `@(*)` or `always_comb` |
 | `NO_RESET` | warning | clocked block never references a reset |
 | `LATCH_RISK` | warning | `if` without `else` and no earlier default assignment in combinational logic |
+
+## Intentional exceptions
+
+If a flagged line is deliberate, suppress that rule on that line instead of fighting the checker:
+
+```verilog
+q = d; // rtl-lint-guard: disable=SEQ_BLOCKING
+// rtl-lint-guard: disable-next-line=CASE_NO_DEFAULT
+```
+
+Suppress only with a reason a reviewer would accept. `--fix` and any model-proposed fix are rejected if they
+rename ports, drop a module, or delete or alter existing assignments.
 
 ## Automatic enforcement (optional)
 

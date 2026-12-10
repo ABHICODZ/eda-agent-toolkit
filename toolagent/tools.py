@@ -16,7 +16,8 @@ def lint_verilog(source):
 
 def autofix_verilog(source):
     r = repair_loop(source)
-    return {"clean": r["clean"], "source": r["source"], "remaining": r["remaining"], "rounds": r["rounds"]}
+    return {"clean": r["clean"], "source": r["source"], "remaining": r["remaining"], "rounds": r["rounds"],
+            "rejections": r["rejections"], "error": r["error"]}
 
 
 def list_rules():

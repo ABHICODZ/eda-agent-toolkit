@@ -5,7 +5,7 @@ a tool-calling agent loop, an RTL (Verilog) design-rule checker with a checker-i
 harness, and an MCP server that exposes the checker to any MCP client.
 
 ```
-python3 -m unittest discover -s tests -t .     # 52 tests
+python3 -m unittest discover -s tests -t .     # 125 tests
 python3 -m agenteval.demo                       # eval harness demo
 python3 -m mcp_server.server                    # MCP server on stdio
 python3 -m bench.run_bench --model phi3 --hybrid   # needs a local Ollama model
@@ -24,17 +24,44 @@ python3 -m bench.run_bench --model phi3 --hybrid   # needs a local Ollama model
 
 ## Measured result: a local 3.8B model (phi3 via Ollama), 12 synthetic cases, up to 3 rounds
 
-| Fixer | Lint-clean | Lint-clean **and** original logic kept |
-|---|---|---|
-| Rule-based (no model) | 9 / 12 | 9 / 12 |
-| phi3 only | 12 / 12 | **4 / 12** |
-| Hybrid (rule-based first, phi3 only when it gets stuck) | 12 / 12 | 9 / 12 |
+| Fixer | No guard: lint-clean | No guard: logic kept | With guard (shipped): accepted fixes |
+|---|---|---|---|
+| Rule-based (no model) | 9 / 12 | 9 / 12 | 9 / 12 |
+| phi3 only | 12 / 12 | **4 / 12** | **4 / 12** |
+| Hybrid (rule-based first, phi3 when stuck) | 12 / 12 | 9 / 12 | 9 / 12 |
 
-The headline is the gap in the middle column: the model made every file pass the linter, but in 8 of 12 it
-corrupted the module header or deleted assignments (checked by comparing the header and the set of
-original assignments against the known-clean reference; a proxy, not a simulation). Passing lint is not
-correctness, so a model's fix needs a second check (parse, simulate, or formal equivalence). Caveats: one
-small model, 12 synthetic cases, temperature 0, single run; this shows the failure mode, not a ranking of models.
+Without the guard, phi3 made all 12 files pass the linter but in 8 of them it mangled a module header or deleted
+assignments. "Lint-clean" was being reported as success for broken code. `rtllint.guard` now rejects any proposed
+fix that changes a module header or removes/alters an existing assignment, so those 8 are reported as unfixed
+instead. phi3 adds nothing beyond the rule-based fixer here: it could not add a safe `default:` branch without
+damaging the module. Caveats: one small model, 12 synthetic cases, temperature 0, single run; the "logic kept"
+check is a text-level proxy, not a simulation or equivalence proof.
+
+## Adversarial testing ("brutal tests")
+
+`tests/test_adversarial.py` and `tests/test_corpus.py` attack every component. The first run found 38 failures
+(of 61 attack tests), all fixed:
+
+- **Linter:** missed `if/else` and `case` written as a single statement after `always`; treated `a <<= 1` as a
+  nonblocking assignment; crashed on truncated input (`always @` at end of file); `//` inside a string swallowed the
+  rest of the line; keywords inside strings were parsed as code; nested `case` defaults were mixed up; unterminated
+  block comments leaked code; `always_latch` falsely flagged; `first` matched as a reset name. Rewritten with
+  linear-time precomputed matching (1.3 MB, 9000 violations in well under a second; 20,000 nested `case` tokens
+  no longer quadratic).
+- **Fixer loop:** an empty or garbage model reply used to count as "clean" (an empty file has no violations!).
+  Proposals now pass `rtllint.guard`; fixer exceptions are reported instead of raised.
+- **Hook:** crashed on non-dict events, non-string paths, unhashable tool names; now fails open, resolves relative
+  paths against the event's `cwd`, and skips files over 2 MB with a notice.
+- **CLI:** `--fix` converted CRLF to LF and replaced non-UTF-8 bytes with U+FFFD; now byte-preserving.
+- **MCP server:** a bad UTF-8 byte, a JSON array or a non-string tool name killed or crashed it; now every malformed
+  message gets a JSON-RPC error.
+- **Agent / schema / eval:** a non-dict model reply crashed the loop; `2.0` was rejected as an integer; type lists
+  were unsupported; one malformed task check aborted a whole suite; duplicate task ids silently merged.
+- **False-positive check:** idiomatic FSM / FIFO / UART / ALU / generate / testbench code lints with zero findings,
+  and flipping every `<=` in those designs is caught exactly once, on the right line.
+- Seeded fuzzing: every prefix of the sample files, 3,000 random mutations and 300 garbage strings never crash.
+
+False positives remain possible (heuristic checker): use `// rtl-lint-guard: disable=RULE` for intentional cases.
 
 ## What is and isn't verified (read this)
 

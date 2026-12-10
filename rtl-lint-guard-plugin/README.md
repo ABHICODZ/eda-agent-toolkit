@@ -23,6 +23,12 @@ python3 skills/rtl-lint-guard/scripts/check.py design.v          # report
 python3 skills/rtl-lint-guard/scripts/check.py design.v --fix    # apply safe mechanical fixes
 ```
 
+## Intentional exceptions
+
+Suppress a rule on one line with a comment: `// rtl-lint-guard: disable=SEQ_BLOCKING`, or on the next line with
+`// rtl-lint-guard: disable-next-line=RULE`. The hook fails open: if the checker itself errors or a file is over
+2 MB, the agent is told the file was not checked rather than being blocked.
+
 ## Limits
 
 This is a text-level heuristic checker, not a parser: no macro expansion, no `generate` blocks, no cross-module

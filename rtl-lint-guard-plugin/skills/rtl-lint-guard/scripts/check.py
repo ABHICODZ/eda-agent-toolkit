@@ -2,8 +2,10 @@
 """Lint a Verilog/SystemVerilog file against the rtl-lint-guard rules.
 
 Usage:  python3 check.py FILE [--fix] [--json]
-Exit status: 0 = no errors (warnings allowed), 1 = errors remain, 2 = bad usage.
---fix applies the safe mechanical fixes in place, then re-checks.
+Exit status: 0 = no errors (warnings allowed), 1 = errors remain, 2 = bad usage / unreadable file.
+--fix applies the safe mechanical fixes in place (line endings and non-UTF-8 bytes are preserved),
+then re-checks.
+Intentional exception? Add `// rtl-lint-guard: disable=RULE` on that line.
 """
 import json
 import os
@@ -11,6 +13,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rtllint import lint, repair_loop  # noqa: E402
+
+ENC = ("utf-8", "surrogateescape")  # round-trips arbitrary bytes untouched
 
 
 def format_violations(path, violations):
@@ -25,17 +29,23 @@ def main(argv):
         return 2
     path = args[0]
     try:
-        with open(path, errors="replace") as f:
-            source = f.read()
+        with open(path, "rb") as f:
+            source = f.read().decode(*ENC)  # binary read: no newline translation
     except OSError as exc:
         print(f"cannot read {path}: {exc.strerror}", file=sys.stderr)
         return 2
     if "--fix" in flags:
         result = repair_loop(source)
         if result["source"] != source:
-            with open(path, "w") as f:
-                f.write(result["source"])
+            try:
+                with open(path, "wb") as f:
+                    f.write(result["source"].encode(*ENC))
+            except OSError as exc:
+                print(f"cannot write {path}: {exc.strerror}", file=sys.stderr)
+                return 2
             print(f"applied safe fixes to {path}", file=sys.stderr)
+        for r in result["rejections"]:
+            print(f"rejected a proposed fix: {r['reason']}", file=sys.stderr)
         source = result["source"]
     violations = lint(source)
     if "--json" in flags:

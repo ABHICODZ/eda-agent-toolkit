@@ -6,6 +6,8 @@ This is a small synthetic benchmark (templates x mutations), not a real-world co
 """
 import re
 
+from rtllint import guard
+
 COUNTER = """module counter (input clk, input rst_n, input en, output reg [7:0] q);
     always @(posedge clk) begin
         if (!rst_n) q {SEQ} 8'd0;
@@ -82,34 +84,15 @@ def build_cases():
     return cases
 
 
-ASSIGN = re.compile(r"([A-Za-z_]\w*(?:\[[^\]]*\])?)\s*<?=\s*([^;]+);")
-
-
-def _norm_rhs(rhs):
-    r = re.sub(r"\s+", "", rhs)
-    while r.startswith("(") and r.endswith(")"):  # drop redundant outer parentheses
-        depth = 0
-        for i, ch in enumerate(r):
-            depth += ch == "("
-            depth -= ch == ")"
-            if depth == 0 and i < len(r) - 1:
-                return r  # the first '(' closes before the end: not a single wrapper
-        r = r[1:-1]
-    return r
-
-
 def assignments(src):
-    """Set of (lhs, rhs) pairs, whitespace-normalised, ignoring = vs <=."""
-    code = re.sub(r"//[^\n]*", "", src)
-    return {(l.strip(), _norm_rhs(r)) for l, r in ASSIGN.findall(code)}
+    return guard.assignments(src)
 
 
 def header(src):
-    """Module header text up to the first ');' (name + ports), whitespace-normalised."""
-    m = re.search(r"module\b.*?\)\s*;", src, flags=re.S)
-    return re.sub(r"\s+", "", m.group(0)) if m else None
+    h = guard.headers(src)
+    return h[0] if h else None
 
 
 def preserved(reference, fixed):
-    """Same module header and every original assignment is still present."""
-    return header(reference) == header(fixed) and assignments(reference) <= assignments(fixed)
+    """True if `fixed` keeps every module header and every original assignment of `reference`."""
+    return guard.check_candidate(reference, fixed) is None

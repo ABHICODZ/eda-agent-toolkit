@@ -36,7 +36,7 @@ def load_tasks(path):
 
 def check_answer(check, run):
     """Return True if the run satisfies the check spec."""
-    kind, answer = check["type"], (run.answer or "")
+    kind, answer = check["type"], ("" if run.answer is None else str(run.answer))
     called = [e["tool"] for e in run.trace if e["event"] == "tool_ok"]
     if kind == "exact":
         return answer.strip().casefold() == check["value"].strip().casefold()
@@ -54,7 +54,11 @@ def check_answer(check, run):
 
 
 def run_suite(tasks, agent_factory):
-    """Run each task on a fresh agent. Crashes are recorded as failures, not raised."""
+    """Run each task on a fresh agent. Crashes and malformed checks are recorded as failures, not raised."""
+    ids = [t.id for t in tasks]
+    if len(set(ids)) != len(ids):
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        raise ValueError(f"duplicate task ids: {dupes}")
     results = []
     for t in tasks:
         try:
@@ -64,10 +68,11 @@ def run_suite(tasks, agent_factory):
             continue
         if run.status != "ok":
             ftype = run.status
-        elif not check_answer(t.check, run):
-            ftype = "wrong_answer"
         else:
-            ftype = ""
+            try:
+                ftype = "" if check_answer(t.check, run) else "wrong_answer"
+            except Exception as exc:  # a malformed task must not abort the whole suite
+                ftype = "check_error:" + type(exc).__name__
         results.append(Result(t.id, ftype == "", ftype, run.steps, run.elapsed_s, run.answer, t.tags))
     return results
 

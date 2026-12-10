@@ -48,7 +48,7 @@ class Agent:
     def _check_call(self, out):
         """Return an error string if the model's tool call is unusable, else None."""
         name, args = out.get("name"), out.get("arguments")
-        tool = self.tools.get(name)
+        tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
             return f"unknown tool '{name}'. Available: {sorted(self.tools)}"
         if self.allowed is not None and name not in self.allowed:
@@ -71,6 +71,15 @@ class Agent:
 
         for step in range(1, self.max_steps + 1):
             out = self.model.complete(messages, specs)
+            if not isinstance(out, dict) or out.get("type") not in ("final", "tool_call"):
+                invalid += 1
+                err = "model output must be a dict with type 'final' or 'tool_call', got " + repr(out)[:80]
+                trace.append({"event": "invalid_call", "step": step, "tool": None, "error": err})
+                messages.append({"role": "assistant", "content": repr(out)[:200]})
+                messages.append({"role": "user", "content": "Invalid reply: " + err})
+                if invalid > self.max_invalid_calls:
+                    return done(None, "invalid_calls_exhausted", step)
+                continue
             if out.get("type") == "final":
                 trace.append({"event": "final", "step": step})
                 return done(out.get("content"), "ok", step)
